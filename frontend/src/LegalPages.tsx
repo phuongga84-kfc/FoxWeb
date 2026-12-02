@@ -9,7 +9,7 @@ export default function LegalPage({ page, isSignedIn }: { page: LegalPageKind; i
   return <main className="legal-screen">
     <article className="legal-card">
       <header className="legal-header">
-        <Link className="legal-brand" to={isSignedIn ? '/' : '/login'} aria-label="FoxLabs — về trang chủ">FoxLabs</Link>
+        <Link className="legal-brand" to={isSignedIn ? '/' : '/login'} aria-label="FoxLabs — về trang chủ"><img className="brand-mark" src="/foxlabs.webp" alt="" width="40" height="40"/>FoxLabs</Link>
         <nav aria-label="Tài liệu pháp lý">
           <Link className={isTerms ? 'active' : ''} to="/terms">Điều khoản</Link>
           <Link className={!isTerms ? 'active' : ''} to="/privacy">Bảo mật</Link>
