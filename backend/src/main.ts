@@ -4,7 +4,8 @@ import mongoose from "mongoose";
 import { createApp } from "./app";
 
 async function start() {
-  dotenv.config({ path: resolve(__dirname, "../../.env") });
+  const envFile = process.argv.includes("--dev") ? ".env.dev" : ".env";
+  dotenv.config({ path: resolve(__dirname, "../..", envFile) });
   const {
     MONGODB_URI,
     MONGODB_DATABASE,
@@ -13,7 +14,7 @@ async function start() {
     JWT_SECRET,
   } = process.env;
   if (!MONGODB_URI || !JWT_SECRET)
-    throw new Error("Hãy cấu hình MONGODB_URI và JWT_SECRET trong .env.");
+    throw new Error(`Hãy cấu hình MONGODB_URI và JWT_SECRET trong ${envFile}.`);
   await mongoose.connect(MONGODB_URI, {
     dbName: MONGODB_DATABASE || "foxlabs",
     ...(MONGODB_USERNAME && {
