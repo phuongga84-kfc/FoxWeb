@@ -36,3 +36,16 @@ body,.app-shell,.overview{font-family:var(--fox-font)}.app-shell :is(h1,h2,h3,h4
 @media(max-width:600px){.work-header{min-height:56px}.header-user>span:last-child{display:none}.header-tools{gap:3px}.header-user{padding-left:6px}.crumb{gap:4px}.page-heading{margin:20px 0 16px}.page-heading p{font-size:12px}.page-heading .button{font-size:12px;padding:7px}.priority-column{position:sticky;left:0}.roster-head{align-items:start;flex-wrap:wrap}.toolbar-actions .button span{display:inline}.pager{justify-content:flex-start}.pager>span:first-child{flex-basis:100%}.notification-panel{right:-46px}.table-controls{gap:12px}.main-content .footer{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
+
+/* Keep roster controls on one surface in either color scheme. */
+.app-shell .roster-panel .button.outline {
+  color: var(--ink); background: var(--paper); border: 1px solid var(--line);
+  border-radius: 8px; box-shadow: 0 1px 2px #071a3310; font-weight: 550;
+}
+.app-shell .roster-panel .button.outline:hover { color: var(--accent-text); border-color: var(--accent-text); background: var(--tint); }
+.app-shell .roster-panel .toolbar { background: var(--fox-bg-secondary); border-color: var(--line); }
+.app-shell .roster-panel .search-box { background: var(--paper); border: 1px solid var(--line); color: var(--muted); }
+.app-shell .roster-panel .search-box input { background: transparent; color: var(--ink); border: 0; box-shadow: none; outline: none; }
+.app-shell .roster-panel .search-box input::placeholder { color: var(--muted); opacity: 1; }
+.app-shell .roster-panel .search-box:focus-within { border-color: var(--accent-text); box-shadow: 0 0 0 2px var(--tint); }
+.app-shell .roster-panel .template-link { color: var(--accent-text); }
