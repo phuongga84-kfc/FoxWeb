@@ -100,6 +100,7 @@ function AppContent() {
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     localStorage.getItem("foxlabs-theme") === "dark" ? "dark" : "light",
   );
+  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
   const [modal, setModal] = useState<"class" | "student" | "invite" | null>(
     null,
   );
@@ -309,18 +310,6 @@ function AppContent() {
       await api(`/classes/${item._id}`, token, { method: "DELETE" });
       await loadClasses("");
       flash("Đã xóa lớp và danh sách sinh viên.");
-    } catch (e) {
-      fail(e);
-    }
-  }
-  async function deleteStudent(item: Student) {
-    if (!window.confirm(`Xóa sinh viên ${item.fullName}?`)) return;
-    try {
-      await api(`/classes/${selected}/students/${item._id}`, token, {
-        method: "DELETE",
-      });
-      await Promise.all([loadStudents(), loadClasses()]);
-      flash("Đã xóa sinh viên.");
     } catch (e) {
       fail(e);
     }
@@ -860,7 +849,7 @@ function AppContent() {
                         setEditing(item);
                         setModal("student");
                       }}
-                      onDelete={deleteStudent}
+                      onDelete={setDeleteTarget}
                       onAdd={() => {
                         setEditing(null);
                         setModal("student");
@@ -889,6 +878,20 @@ function AppContent() {
           </nav>
         </footer>
       </main>
+      {deleteTarget && (
+        <DeleteStudentDialog
+          student={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onDelete={async (options) => {
+            await api(`/classes/${selected}/students/${deleteTarget._id}`, token, {
+              method: "DELETE", body: JSON.stringify(options),
+            });
+            setDeleteTarget(null);
+            await Promise.all([loadStudents(), loadClasses()]);
+            flash("Đã xóa sinh viên.");
+          }}
+        />
+      )}
       {modal && (
         <Dialog
           title={
@@ -960,6 +963,49 @@ function Dialog({
     </div>
   );
 }
+function DeleteStudentDialog({ student, onClose, onDelete }: {
+  student: Student;
+  onClose: () => void;
+  onDelete: (options: { removeRoundEntries: boolean; removeLinkedTransactions: boolean }) => Promise<void>;
+}) {
+  const [removeRoundEntries, setRemoveRoundEntries] = useState(false);
+  const [removeLinkedTransactions, setRemoveLinkedTransactions] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <Dialog title="Xóa sinh viên" onClose={() => { if (!busy) onClose(); }}>
+      <form className="delete-student-form" onSubmit={async event => {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        setError("");
+        try {
+          await onDelete({ removeRoundEntries, removeLinkedTransactions });
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "Không thể xóa sinh viên.");
+          setBusy(false);
+        }
+      }}>
+        <p>Xóa hồ sơ <strong>{student.fullName}</strong> ({student.studentCode})?</p>
+        <fieldset disabled={busy}>
+          <legend>Dữ liệu quỹ muốn xóa kèm</legend>
+          <label><input type="checkbox" checked={removeRoundEntries} onChange={e => setRemoveRoundEntries(e.target.checked)} />
+            <span>Gỡ sinh viên khỏi các đợt đóng quỹ<small>Các đợt và sinh viên khác vẫn được giữ.</small></span>
+          </label>
+          <label><input type="checkbox" checked={removeLinkedTransactions} onChange={e => setRemoveLinkedTransactions(e.target.checked)} />
+            <span>Xóa giao dịch đóng quỹ của sinh viên<small>Giao dịch được lưu vào lịch sử xóa. Các lượt đóng được giữ lại sẽ chuyển về Chưa đóng.</small></span>
+          </label>
+        </fieldset>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="button" autoFocus disabled={busy} onClick={onClose}>Hủy</button>
+          <button type="submit" className="button delete-confirm" disabled={busy}>{busy ? "Đang xóa…" : "Xóa sinh viên"}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 function FormContent({
   mode,
   editing,

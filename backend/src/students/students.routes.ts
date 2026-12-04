@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { endpoint, validateBody } from '../http/middleware';
 import { students } from '../services';
-import { StudentDto } from './student.dto';
+import { DeleteStudentDto, StudentDto } from './student.dto';
 import { BadRequestException } from '../http/errors';
 import multer from 'multer';
 const upload = multer({ limits: { fileSize: 8 * 1024 * 1024 } });
@@ -30,11 +30,11 @@ studentsRouter.patch('/classes/:classId/students/:studentId', validateBody(Stude
   return students.update(id, studentId, dto, user);
 }));
 
-studentsRouter.delete('/classes/:classId/students/:studentId', endpoint(async (req, res) => {
+studentsRouter.delete('/classes/:classId/students/:studentId', validateBody(DeleteStudentDto), endpoint(async (req, res) => {
   const id = req.params.classId as string;
   const studentId = req.params.studentId as string;
   const user = res.locals.user;
-  return students.remove(id, studentId, user);
+  return students.remove(id, studentId, user, req.body);
 }));
 
 studentsRouter.get('/classes/:classId/students/template', endpoint(async (req, res) => {

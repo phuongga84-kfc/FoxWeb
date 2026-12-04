@@ -97,5 +97,79 @@ test('Phiên đăng nhập, quyền lớp, Excel và giao dịch đóng quỹ', 
   await call(roster, { token: outsider, status: 403 });
   const report = new Workbook();
   await report.xlsx.load(await call(fundPath + '/export', { token }));
-  assert.equal(report.worksheets.length, 3);
+  assert.deepEqual(report.worksheets.map(sheet => sheet.name), ['Dashboard', 'Giao dịch', 'Đợt đóng quỹ']);
+  assert.equal(report.worksheets[0].getCell('A1').value, fund.name);
+  assert.equal(report.worksheets[0].getCell('C4').value, 20000);
+  assert.equal(report.worksheets[0].getCell('C4').font.color.argb, 'FF146447');
+  for (const [sheet, centered] of [[report.worksheets[1], [2, 5, 6]], [report.worksheets[2], [2, 5]]]) {
+    for (const rowNumber of [1, 2]) {
+      sheet.getRow(rowNumber).eachCell((cell, col) =>
+        assert.equal(cell.alignment.horizontal, centered.includes(col) ? 'center' : 'left'));
+    }
+    assert.equal(sheet.views[0].ySplit, 1);
+    assert.ok(sheet.autoFilter);
+  }
+  assert.ok(report.worksheets[1].getCell('A2').value instanceof Date);
+  assert.equal(report.worksheets[1].getCell('C2').value, 20000);
+  assert.equal(report.worksheets[1].getCell('C2').font.color.argb, 'FF146447');
+
+  const makeStudent = studentCode => call(roster, { token, method: 'POST',
+    body: { studentCode, fullName: 'An', dateOfBirth: '2005-01-02' } });
+  for (const removeRoundEntries of [false, true]) {
+    for (const removeLinkedTransactions of [false, true]) {
+      const student = await makeStudent('SV-' + Number(removeRoundEntries) + Number(removeLinkedTransactions));
+      const fund = await call('/classes/' + room._id + '/funds', { method: 'POST', token, body: { name: student.studentCode } });
+      const path = '/funds/' + fund._id;
+      const download = async () => {
+        const book = new Workbook();
+        await book.xlsx.load(await call(path + '/export', { token }));
+        return book;
+      };
+      const empty = (await download()).worksheets[0].getCell('C4');
+      assert.equal(empty.value, 0);
+      assert.equal(empty.font.color.argb, 'FF203846');
+      await call(path + '/transactions', { method: 'POST', token, body: {
+        type: 'EXPENSE', amount: 500, description: 'An', occurredAt: new Date().toISOString(),
+      } });
+      const negative = await download();
+      assert.equal(negative.worksheets[0].getCell('C4').value, -500);
+      assert.equal(negative.worksheets[0].getCell('C4').font.color.argb, 'FFB42D3B');
+      assert.equal(negative.worksheets[1].getCell('C2').value, 500);
+      assert.equal(negative.worksheets[1].getCell('B2').font.color.argb, 'FFB42D3B');
+      for (const name of ['Đợt 1', 'Đợt 2']) await call(path + '/rounds', { method: 'POST', token, body: { name, amount: 1000 } });
+      const rounds = await call(path + '/rounds', { token });
+      const payment = rounds[0].payments.find(row => row.studentId === student._id);
+      await call(path + '/rounds/' + rounds[0]._id + '/payments/' + payment._id, { method: 'POST', token, body: { paid: true } });
+      const endpoint = roster + '/' + student._id;
+      const body = { removeRoundEntries, removeLinkedTransactions };
+      await call(endpoint, { method: 'DELETE', token: outsider, body, status: 403 });
+      await call(endpoint, { method: 'DELETE', token, body: { removeRoundEntries: 'false' }, status: 400 });
+      if (removeRoundEntries && removeLinkedTransactions) {
+        const failOnce = t.mock.method(mongoose.model('Student'), 'deleteOne', () => {
+          throw new Error('Simulated interruption after fund cleanup');
+        }, { times: 1 });
+        await call(endpoint, { method: 'DELETE', token, body, status: 500 });
+        failOnce.mock.restore();
+        assert.ok((await call(roster, { token })).some(row => row._id === student._id));
+      }
+      await call(endpoint, { method: 'DELETE', token, body: removeRoundEntries || removeLinkedTransactions ? body : undefined });
+      await call(endpoint, { method: 'DELETE', token, body, status: 404 });
+      assert.ok(!(await call(roster, { token })).some(row => row._id === student._id));
+      const remaining = await call(path + '/rounds', { token });
+      assert.equal(remaining.length, 2);
+      for (const round of remaining) {
+        const original = rounds.find(row => row._id === round._id);
+        assert.equal(round.paymentCount, original.paymentCount - Number(removeRoundEntries));
+        assert.deepEqual(round.payments.filter(row => row.studentId !== student._id), original.payments.filter(row => row.studentId !== student._id));
+        const own = round.payments.find(row => row.studentId === student._id);
+        if (removeRoundEntries) assert.equal(own, undefined);
+        else assert.equal(own.paid, !removeLinkedTransactions && round._id === rounds[0]._id);
+      }
+      const dash = await call(path + '/dashboard', { token });
+      assert.equal(dash.balance, removeLinkedTransactions ? -500 : 500);
+      assert.equal(dash.paidCount, Number(!removeLinkedTransactions && !removeRoundEntries));
+      const history = await call(path + '/transactions/history', { token });
+      assert.equal(history.items.filter(row => row.action === 'DELETE' && row.before.sourcePaymentId === payment._id).length, Number(removeLinkedTransactions));
+    }
+  }
 });

@@ -8,5 +8,5 @@ import { ClassRoomModel, FundModel, FundPaymentModel, FundRoundModel, FundTransa
 export const auth = new AuthService(UserModel);
 export const accounts = new AccountsService(UserModel, ClassRoomModel);
 export const classes = new ClassesService(ClassRoomModel, StudentModel, UserModel);
-export const students = new StudentsService(StudentModel, classes);
 export const funds = new FundsService(FundModel, FundTransactionModel, FundRoundModel, FundPaymentModel, StudentModel, classes);
+export const students = new StudentsService(StudentModel, classes, funds);

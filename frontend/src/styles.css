@@ -2498,3 +2498,11 @@ html[data-theme="dark"] .policy-consent a {
     font-size: 10px;
   }
 }
+
+.delete-student-form { padding: 0 24px 24px; }
+.delete-student-form fieldset { margin: 1rem 0; padding: 0; border: 0; }
+.delete-student-form legend { margin-bottom: .6rem; font-weight: 600; }
+.delete-student-form label { display: flex; align-items: flex-start; gap: .7rem; padding: .8rem; margin-bottom: .5rem; border: 1px solid #84958a66; border-radius: 10px; cursor: pointer; }
+.delete-student-form label input { margin-top: .25rem; accent-color: #ab2935; }
+.delete-student-form small { display: block; margin-top: .3rem; line-height: 1.45; }
+.delete-student-form .delete-confirm { background: #ae2936; color: white; border-color: #ae2936; }

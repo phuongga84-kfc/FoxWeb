@@ -3,11 +3,12 @@ import { Model, Types } from 'mongoose';
 import { Workbook } from 'exceljs';
 import { Student, StudentDocument } from '../schemas/student.schema';
 import { ClassesService } from '../classes/classes.service';
-import { StudentDto } from './student.dto';
+import { FundsService } from '../funds/funds.service';
+import { DeleteStudentDto, StudentDto } from './student.dto';
 import { FIELD_LABELS, STUDENT_FIELDS } from './student-fields';
 
 export class StudentsService {
-  constructor(private students: Model<Student>, private classes: ClassesService) {}
+  constructor(private students: Model<Student>, private classes: ClassesService, private funds: FundsService) {}
   private async assert(classId: string, user: any) { return this.classes.assertAccess(classId, user); }
   async list(classId: string, user: any, search = '') {
     await this.assert(classId, user);
@@ -38,8 +39,14 @@ export class StudentsService {
       throw error;
     }
   }
-  async remove(classId: string, studentId: string, user: any) {
+  async remove(classId: string, studentId: string, user: any, options = new DeleteStudentDto()) {
     await this.assert(classId, user);
+    if (!Types.ObjectId.isValid(studentId)) throw new NotFoundException('Không tìm thấy sinh viên.');
+    if (options.removeRoundEntries || options.removeLinkedTransactions) {
+      const student = await this.students.exists({ _id: studentId, classId });
+      if (!student) throw new NotFoundException('Không tìm thấy sinh viên.');
+      await this.funds.removeStudentContributions(classId, String(student._id), user, options);
+    }
     const result = await this.students.deleteOne({ _id: studentId, classId });
     if (!result.deletedCount) throw new NotFoundException('Không tìm thấy sinh viên.'); return { message: 'Đã xóa sinh viên.' };
   }

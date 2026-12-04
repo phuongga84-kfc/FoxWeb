@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '../http/errors';
-import { Workbook } from 'exceljs';
+import { Workbook, Worksheet } from 'exceljs';
 import { Model, Types } from 'mongoose';
 import { ClassesService } from '../classes/classes.service';
 import { Student, StudentDocument } from '../schemas/student.schema';
@@ -190,6 +190,28 @@ export class FundsService {
     if (!result.modifiedCount) throw this.transactionConflict();
   }
 
+  async removeStudentContributions(classId: string, studentId: string, user: Actor,
+    options: { removeRoundEntries: boolean; removeLinkedTransactions: boolean }) {
+    // Resolve through the rounds so older payment rows without classId or fundId are included.
+    const fundIds = await this.funds.distinct('_id', { classId });
+    const roundIds = await this.rounds.distinct('_id', { fundId: { $in: fundIds } });
+    const payments = await this.payments.find({ roundId: { $in: roundIds }, studentId }).select('_id').lean();
+    const paymentIds = payments.map(payment => payment._id);
+    const linked = { fundId: { $in: fundIds }, sourcePaymentId: { $in: paymentIds }, ...activeTransaction };
+    if (options.removeLinkedTransactions) {
+      const rows = await this.transactions.find(linked).lean();
+      for (const row of rows) await this.archiveTransaction(row, user, 'DELETE');
+      if (!options.removeRoundEntries) {
+        await this.payments.updateMany({ _id: { $in: paymentIds }, paid: true },
+          { $set: { paid: false }, $unset: { paidAt: 1 } });
+      }
+    } else if (options.removeRoundEntries) {
+      // Retained ledger entries can be managed independently once their payments are removed.
+      await this.transactions.updateMany(linked, { $unset: { sourcePaymentId: 1 }, $inc: { revision: 1 } });
+    }
+    if (options.removeRoundEntries) await this.payments.deleteMany({ _id: { $in: paymentIds } });
+  }
+
   async listRounds(fundId: string, user: Actor): Promise<any[]> {
     const fund = await this.assertFund(fundId, user);
     const rounds = await this.rounds.find({ fundId: fund._id }).sort({ createdAt: -1 }).lean();
@@ -315,8 +337,61 @@ export class FundsService {
     const workbook = new Workbook();
     workbook.creator = 'FoxLabs';
     workbook.created = new Date();
+    const green = 'FF146447', red = 'FFB42D3B', ink = 'FF203846';
+    const summary = workbook.addWorksheet('Dashboard', { views: [{ showGridLines: false }] });
+    summary.columns = [{ width: 24 }, { width: 24 }, { width: 24 }];
+    const fill = (argb: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb } });
+    summary.mergeCells('A1:C1');
+    const title = summary.getCell('A1');
+    title.value = fund.name;
+    title.font = { bold: true, size: 20, color: { argb: 'FFFFFFFF' } };
+    title.fill = fill('FF164C46');
+    title.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: true };
+    summary.getRow(1).height = 46;
+    summary.getRow(3).values = ['Tổng thu', 'Tổng chi', 'Số dư'];
+    summary.getRow(4).values = [dashboard.income, dashboard.expense, dashboard.balance];
+    const balanceColor = dashboard.balance < 0 ? red : dashboard.balance > 0 ? green : ink;
+    for (const [index, color] of [green, red, balanceColor].entries()) {
+      for (const row of [3, 4]) {
+        const cell = summary.getRow(row).getCell(index + 1);
+        cell.font = { bold: true, size: row === 4 ? 17 : 12, color: { argb: color } };
+        cell.fill = fill(color === red ? 'FFFFEFEF' : color === green ? 'FFE4F4ED' : 'FFEDF1F3');
+        cell.alignment = { horizontal: 'center', vertical: 'middle', shrinkToFit: true };
+        if (row === 4) cell.numFmt = '#,##0';
+      }
+    }
+    summary.getRow(3).height = 24;
+    summary.getRow(4).height = 36;
+    summary.mergeCells('A6:C6');
+    const section = summary.getCell('A6');
+    section.value = 'Tiến độ đóng quỹ';
+    section.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    section.fill = fill('FF176B57');
+    section.alignment = { vertical: 'middle', indent: 1 };
+    summary.getRow(6).height = 26;
+    const progress = [
+      ['Tổng cần đóng', dashboard.expectedContributions], ['Đã đóng', dashboard.paidContributions],
+      ['Còn cần thu', dashboard.unpaidContributions], ['Số lượt đã đóng', dashboard.paidCount],
+      ['Tổng lượt cần đóng', dashboard.peopleCount],
+    ] as const;
+    progress.forEach(([label, value], i) => {
+      const row = summary.getRow(i + 7);
+      summary.mergeCells(row.number, 1, row.number, 2);
+      row.getCell(1).value = label;
+      row.getCell(3).value = value;
+      row.getCell(3).numFmt = '#,##0';
+      row.height = 23;
+      row.eachCell((cell, column) => {
+        cell.fill = fill(i % 2 ? 'FFFFFFFF' : 'FFF1F6F4');
+        cell.alignment = { vertical: 'middle', indent: 1, horizontal: column === 3 ? 'right' : 'left' };
+      });
+    });
     const headerFill = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FF176B57' } };
-    const addHeader = (sheet: any) => {
+    const addHeader = (sheet: Worksheet, centered: string[]) => {
+      for (const column of sheet.columns) {
+        column.alignment = { horizontal: centered.includes(column.key || '') ? 'center' : 'left', vertical: 'middle' };
+      }
+      sheet.getRow(1).height = 26;
       sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
       sheet.getRow(1).fill = headerFill;
       sheet.views = [{ state: 'frozen', ySplit: 1 }];
@@ -332,10 +407,15 @@ export class FundsService {
       { header: 'Người thực hiện', key: 'actor', width: 24 },
       { header: 'Người duyệt', key: 'approver', width: 24 },
     ];
-    for (const row of transactions as any[]) ledger.addRow({ date: excelVietnamDate(row.occurredAt), type: row.type === 'INCOME' ? 'Thu' : 'Chi', amount: row.amount, description: row.description, actor: row.actorName, approver: row.approverName });
+    for (const row of transactions as any[]) {
+      const entry = ledger.addRow({ date: excelVietnamDate(row.occurredAt), type: row.type === 'INCOME' ? 'Thu' : 'Chi', amount: row.amount, description: row.description, actor: row.actorName, approver: row.approverName });
+      for (const key of ['type', 'amount']) {
+        entry.getCell(key).font = { bold: true, color: { argb: row.type === 'INCOME' ? green : red } };
+      }
+    }
     ledger.getColumn('date').numFmt = 'dd/mm/yyyy hh:mm';
     ledger.getColumn('amount').numFmt = '#,##0';
-    addHeader(ledger);
+    addHeader(ledger, ['type', 'actor', 'approver']);
 
     const dues = workbook.addWorksheet('Đợt đóng quỹ');
     dues.columns = [
@@ -351,23 +431,7 @@ export class FundsService {
     }
     dues.getColumn('amount').numFmt = '#,##0';
     dues.getColumn('paidAt').numFmt = 'dd/mm/yyyy hh:mm';
-    addHeader(dues);
-
-    const summary = workbook.addWorksheet('Dashboard');
-    summary.columns = [{ header: 'Chỉ số', key: 'label', width: 32 }, { header: 'Giá trị', key: 'value', width: 24 }];
-    summary.addRows([
-      { label: 'Quỹ', value: fund.name },
-      { label: 'Tổng thu', value: dashboard.income },
-      { label: 'Tổng chi', value: dashboard.expense },
-      { label: 'Số dư', value: dashboard.balance },
-      { label: 'Tổng cần đóng', value: dashboard.expectedContributions },
-      { label: 'Đã đóng', value: dashboard.paidContributions },
-      { label: 'Còn cần thu', value: dashboard.unpaidContributions },
-      { label: 'Số lượt đã đóng', value: dashboard.paidCount },
-      { label: 'Tổng lượt cần đóng', value: dashboard.peopleCount },
-    ]);
-    for (const row of [2, 3, 4, 5, 6, 7, 8]) summary.getCell(`B${row}`).numFmt = '#,##0';
-    addHeader(summary);
+    addHeader(dues, ['code', 'status']);
     return workbook.xlsx.writeBuffer();
   }
 

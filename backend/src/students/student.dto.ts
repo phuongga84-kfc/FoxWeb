@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsDateString, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 export class StudentDto {
   @IsString() @Length(1, 50) studentCode: string;
   @IsString() @Length(1, 160) fullName: string;
@@ -10,4 +10,9 @@ export class StudentDto {
   @Transform(({ value }) => value === '' ? null : value) @IsOptional() @IsString() @MaxLength(80) gender?: string;
   @Transform(({ value }) => value === '' ? null : value) @IsOptional() @IsString() @MaxLength(80) ethnicity?: string;
   @Transform(({ value }) => value === '' ? null : value) @IsOptional() @IsString() @MaxLength(80) position?: string;
+}
+
+export class DeleteStudentDto {
+  @IsBoolean() removeRoundEntries = false;
+  @IsBoolean() removeLinkedTransactions = false;
 }
