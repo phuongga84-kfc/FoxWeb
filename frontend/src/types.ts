@@ -1,4 +1,4 @@
-export type User = { id: string; fullName?: string; username: string; email: string; role: 'ADMIN' | 'BCS' };
+export type User = { id: string; fullName?: string; username: string; email: string; emailVerified?: boolean; role: 'ADMIN' | 'BCS' };
 export type Classroom = { _id: string; name: string; studentCount: number; memberIds: { _id: string; username: string; email: string; role: 'ADMIN' | 'BCS' }[] };
 export type Fund = { _id: string; classId: string; name: string };
 export type FundTransactionSnapshot = { type: 'INCOME' | 'EXPENSE'; amount: number; description: string; occurredAt: string; actorName: string; approverName: string; sourcePaymentId?: string };
@@ -21,4 +21,4 @@ export const fields: { key: keyof Student; label: string }[] = [
   { key: 'studentCode', label: 'Mã sinh viên' }, { key: 'fullName', label: 'Họ tên' }, { key: 'dateOfBirth', label: 'Ngày sinh' }, { key: 'address', label: 'Địa chỉ' }, { key: 'phone', label: 'Số điện thoại' }, { key: 'email', label: 'Email' }, { key: 'gender', label: 'Giới tính' }, { key: 'ethnicity', label: 'Dân tộc' }, { key: 'position', label: 'Chức vụ' },
 ];
 
-export type Session = { accessToken: string; user: User };
+export type Session = { accessToken: string; verificationSent?: boolean; user: User };

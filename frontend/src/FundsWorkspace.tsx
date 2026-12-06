@@ -305,7 +305,7 @@ export default function FundsWorkspace({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `foxlabs-quy-${currentFund.name.replace(/[^a-z0-9_-]+/gi, "-")}.xlsx`;
+      anchor.download = `FoxClass-quy-${currentFund.name.replace(/[^a-z0-9_-]+/gi, "-")}.xlsx`;
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (error) {
@@ -851,7 +851,7 @@ function FundDialog({
       <section className="dialog" role="dialog" aria-modal="true">
         <header>
           <div>
-            <div className="eyebrow">FOXLABS · QUỸ LỚP</div>
+            <div className="eyebrow">FoxClass · QUỸ LỚP</div>
             <h2>{titles[kind]}</h2>
           </div>
           <button

@@ -106,6 +106,6 @@ fundsRouter.get('/funds/:fundId/export', endpoint(async (req, res) => {
   if (direction && !['asc', 'desc'].includes(direction)) throw new BadRequestException('Thứ tự sắp xếp không hợp lệ.');
   const data = await funds.exportWorkbook(fundId, user, { from, to, sortBy, direction });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="foxlabs-quy-${fundId}.xlsx"`);
+  res.setHeader('Content-Disposition', `attachment; filename="FoxClass-quy-${fundId}.xlsx"`);
   res.send(Buffer.from(data as any));
 }));

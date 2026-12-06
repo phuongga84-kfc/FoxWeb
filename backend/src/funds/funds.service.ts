@@ -335,7 +335,7 @@ export class FundsService {
       this.dashboard(fundId, user),
     ]);
     const workbook = new Workbook();
-    workbook.creator = 'FoxLabs';
+    workbook.creator = 'FoxClass';
     workbook.created = new Date();
     const green = 'FF146447', red = 'FFB42D3B', ink = 'FF203846';
     const summary = workbook.addWorksheet('Dashboard', { views: [{ showGridLines: false }] });

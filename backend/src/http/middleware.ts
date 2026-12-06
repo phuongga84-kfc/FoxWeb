@@ -32,8 +32,8 @@ export const authenticate: RequestHandler = async (req, res, next) => {
   catch { return next(new HttpError(401, 'Phiên đăng nhập đã hết hạn.')); }
   if (typeof payload === 'string' || !payload.sub) return next(new HttpError(401, 'Phiên đăng nhập không hợp lệ.'));
   try {
-    const account = await UserModel.findById(payload.sub).select('role fullName username').lean();
-    if (!account) return next(new HttpError(401, 'Phiên đăng nhập không hợp lệ.'));
+    const account = await UserModel.findById(payload.sub).select('role fullName username authVersion').lean();
+    if (!account || (payload.version ?? 0) !== (account.authVersion ?? 0)) return next(new HttpError(401, 'Phiên đăng nhập không hợp lệ.'));
     res.locals.user = { sub: String(account._id), username: account.username, fullName: account.fullName, role: account.role };
     next();
   } catch (error) { next(error); }

@@ -1,3 +1,4 @@
+import foxLogo from './assets/fox-logo.png';
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, ShieldCheck, X } from "lucide-react";
@@ -7,12 +8,14 @@ import type { Session } from "./types";
 
 export default function AuthScreen({
   register,
+  notice,
   error,
   onClearError,
   onSuccess,
   onError,
 }: {
   register: boolean;
+  notice?: string;
   error: string;
   onClearError: () => void;
   onSuccess: (s: Session) => void;
@@ -54,18 +57,19 @@ export default function AuthScreen({
         <Link className="brand auth-brand" to="/">
           <img
             className="brand-mark"
-            src="/foxlabs.webp"
+            src={foxLogo}
             alt=""
             width="40"
             height="40"
           />
           <span>
-            <b>FoxLabs</b>
+            <b>FoxClass</b>
             <small>STUDENT SPACE</small>
           </span>
         </Link>
+        {notice && <p role="status">{notice}</p>}
         <div className="auth-intro">
-          <div className="eyebrow">FOXLABS · QUẢN LÝ SINH VIÊN</div>
+          <div className="eyebrow">FoxClass · QUẢN LÝ SINH VIÊN</div>
           <h1>{register ? "Tạo tài khoản BCS" : "Chào mừng trở lại"}</h1>
           <p>
             {register
@@ -164,6 +168,7 @@ export default function AuthScreen({
               </span>
             </div>
           )}
+          {!register && <Link to="/forgot-password">Quên mật khẩu?</Link>}
           <button className="button primary auth-submit" disabled={loading}>
             {loading && <Spinner />}
             {loading ? "Đang xử lý…" : register ? "Tạo tài khoản" : "Đăng nhập"}

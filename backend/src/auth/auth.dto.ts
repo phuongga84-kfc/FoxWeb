@@ -1,4 +1,12 @@
-import { IsEmail, IsString, Length, Matches, MinLength } from 'class-validator';
+import {
+  IsIn,
+  ValidateIf,
+  IsEmail,
+  IsString,
+  Length,
+  Matches,
+  MinLength,
+} from "class-validator";
 export class RegisterDto {
   @IsString() @Length(1, 160) @Matches(/\S/) fullName: string;
   @IsString() @Matches(/^[a-zA-Z0-9._-]{3,30}$/) username: string;
@@ -18,4 +26,30 @@ export class ChangePasswordDto {
   @IsString() @MinLength(1) @Length(1, 128) currentPassword: string;
   @IsString() @MinLength(10) @Length(10, 128) newPassword: string;
   @IsString() @MinLength(10) @Length(10, 128) confirmPassword: string;
+}
+
+export class EmailDto {
+  @IsEmail() @Length(3, 254) email: string;
+}
+export class EmailProofDto {
+  @ValidateIf(
+    (v) =>
+      v.token !== undefined || (v.email === undefined && v.code === undefined),
+  )
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  token?: string;
+  @ValidateIf((v) => v.token === undefined || v.email !== undefined)
+  @IsEmail()
+  @Length(3, 254)
+  email?: string;
+  @ValidateIf((v) => v.token === undefined || v.code !== undefined)
+  @Matches(/^\d{6}$/)
+  code?: string;
+}
+export class VerifyEmailDto extends EmailProofDto {
+  @IsIn(["verify", "change"]) purpose: "verify" | "change";
+}
+export class ResetPasswordDto extends EmailProofDto {
+  @IsString() @Length(10, 128) newPassword: string;
+  @IsString() @Length(10, 128) confirmPassword: string;
 }

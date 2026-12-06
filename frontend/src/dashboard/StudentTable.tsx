@@ -15,7 +15,7 @@ function exportSelection(rows: Student[], columns: typeof fields) {
   const lines = [columns.map(c=>c.label), ...rows.map(row=>columns.map(c=>displayValue(row,c.key)))];
   const url = URL.createObjectURL(new Blob(['\ufeff'+lines.map(line=>line.map(escape).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
   const link = document.createElement('a');
-  link.href=url; link.download='foxlabs-sinh-vien-da-chon.csv'; link.click();
+  link.href=url; link.download='FoxClass-sinh-vien-da-chon.csv'; link.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 export function StudentTable({students,columns,search,onEdit,onDelete,onAdd,onNotice}:{

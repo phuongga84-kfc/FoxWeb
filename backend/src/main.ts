@@ -23,9 +23,17 @@ async function start() {
     }),
   });
   const port = Number(process.env.PORT) || 3000;
-  const server = createApp().listen(port, () =>
-    console.log(`FoxLabs API · http://localhost:${port}/api`),
+  const mailReady = Boolean(
+    process.env.SMTP_URL?.trim() && process.env.MAIL_FROM?.trim(),
   );
+  const server = createApp().listen(port, () => {
+    console.log(`FoxLabs API · http://localhost:${port}/api`);
+    console.log(
+      mailReady
+        ? `Email: đã nạp cấu hình từ ${envFile} hoặc môi trường.`
+        : `Email: thiếu SMTP_URL hoặc MAIL_FROM. Kiểm tra ${envFile}.`,
+    );
+  });
   const stop = () =>
     server.close(() => {
       void mongoose.disconnect();

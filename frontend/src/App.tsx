@@ -1,3 +1,4 @@
+import foxLogo from './assets/fox-logo.png';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
@@ -37,6 +38,7 @@ const LegalPage = lazy(() => import("./LegalPages"));
 const AuthScreen = lazy(() => import("./AuthScreen"));
 const AdminAccounts = lazy(() => import("./AdminAccounts"));
 const AccountSettings = lazy(() => import("./AccountSettings"));
+const AccountSecurity = lazy(() => import("./AccountSecurity"));
 import type { Session } from "./types";
 import { AsyncButton, Spinner, LoadingState } from "./Loading";
 const initialSession = (() => {
@@ -346,16 +348,31 @@ function AppContent() {
     }
   }
 
+  if (pathname === "/forgot-password" || pathname === "/verify-email") {
+    return <AccountSecurity key={pathname} recovery={pathname === "/forgot-password"} onComplete={async (reauthenticate, message) => {
+      if (reauthenticate || !session) {
+        setAuth(null);
+        navigate("/login", { replace:true, state:{ accountNotice:message } });
+      } else {
+        const user=await api<User>("/auth/me",session.accessToken);
+        setAuth({...session,user});
+        flash(message);
+        navigate("/account",{replace:true});
+      }
+    }}/>;
+  }
   if (!session) {
     if (pathname === "/login" || pathname === "/register")
       return (
         <AuthScreen
           register={pathname === "/register"}
+          notice={(location.state as {accountNotice?:string}|null)?.accountNotice}
           error={error}
           onClearError={() => setError("")}
           onSuccess={(next) => {
             setAuth(next);
             const from = (location.state as any)?.from as string | undefined;
+            if (pathname === "/register") flash(next.verificationSent ? "Đã gửi thư xác minh. Mở Tài khoản để nhập mã." : "Mở Tài khoản để gửi thư xác minh.");
             navigate(from || "/", { replace: true });
           }}
           onError={fail}
@@ -403,16 +420,16 @@ function AppContent() {
           if ((e.target as Element).closest("a")) setMenuOpen(false);
         }}
       >
-        <Link className="brand" to="/" aria-label="FoxLabs — trang chủ">
+        <Link className="brand" to="/" aria-label="FoxClass — trang chủ">
           <img
             className="brand-mark"
-            src="/foxlabs.webp"
+            src={foxLogo}
             alt=""
             width="40"
             height="40"
           />
           <span>
-            <b>foxlabs</b>
+            <b>FoxClass</b>
             <small>STUDENT MANAGEMENT</small>
           </span>
         </Link>
@@ -572,9 +589,8 @@ function AppContent() {
             onUpdated={(user) => {
               const next = { ...session, user };
               setAuth(next);
-              flash("Đã cập nhật tài khoản.");
             }}
-            onError={fail}
+            onSignOut={(message) => { setAuth(null); navigate("/login",{replace:true,state:{accountNotice:message}}); }}
           />
         ) : (
           <section className="workspace">
@@ -790,7 +806,7 @@ function AppContent() {
                         onAction={() =>
                           download(
                             `/classes/${selected}/students/export?fields=${visible.join(",")}`,
-                            "foxlabs-sinh-vien.xlsx",
+                            "FoxClass-sinh-vien.xlsx",
                           )
                         }
                         loadingText="Đang xuất…"
@@ -820,7 +836,7 @@ function AppContent() {
                     onAction={() =>
                       download(
                         `/classes/${selected}/students/template`,
-                        "foxlabs-mau-nhap.xlsx",
+                        "FoxClass-mau-nhap.xlsx",
                       )
                     }
                     loadingText="Đang tải mẫu…"
@@ -871,7 +887,7 @@ function AppContent() {
           </section>
         )}
         <footer className="footer">
-          <span>© 2026 FoxLabs · Đơn giản hóa việc quản lý lớp học.</span>
+          <span>© 2026 FoxClass · Đơn giản hóa việc quản lý lớp học.</span>
           <nav className="legal-links" aria-label="Chính sách">
             <Link to="/terms">Điều khoản</Link>
             <Link to="/privacy">Bảo mật</Link>
@@ -951,7 +967,7 @@ function Dialog({
       >
         <header>
           <div>
-            <div className="eyebrow">FOXLABS</div>
+            <div className="eyebrow">FoxClass</div>
             <h2 id="dialog-title">{title}</h2>
           </div>
           <button className="icon-button" onClick={onClose} aria-label="Đóng">

@@ -42,7 +42,7 @@ studentsRouter.get('/classes/:classId/students/template', endpoint(async (req, r
   const user = res.locals.user;
   const data = await students.workbook(id, user, true);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', 'attachment; filename="foxlabs-student-template.xlsx"');
+  res.setHeader('Content-Disposition', 'attachment; filename="FoxClass-student-template.xlsx"');
   res.send(Buffer.from(data));
 }));
 
@@ -52,7 +52,7 @@ studentsRouter.get('/classes/:classId/students/export', endpoint(async (req, res
   const user = res.locals.user;
   const data = await students.workbook(id, user, false, fields?.split(',') || undefined);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', 'attachment; filename="foxlabs-students.xlsx"');
+  res.setHeader('Content-Disposition', 'attachment; filename="FoxClass-students.xlsx"');
   res.send(Buffer.from(data));
 }));
 

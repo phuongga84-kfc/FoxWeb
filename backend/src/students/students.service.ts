@@ -66,7 +66,7 @@ export class StudentsService {
     await this.assert(classId, user);
     if (!file || file.size > 8 * 1024 * 1024) throw new BadRequestException('Vui lòng chọn file Excel nhỏ hơn 8 MB.');
     const book = new Workbook();
-    try { await book.xlsx.load(file.buffer as any); } catch { throw new BadRequestException('Không đọc được file Excel. Hãy dùng mẫu .xlsx của FoxLabs.'); }
+    try { await book.xlsx.load(file.buffer as any); } catch { throw new BadRequestException('Không đọc được file Excel. Hãy dùng mẫu .xlsx của FoxClass.'); }
     const sheet = book.worksheets[0]; if (!sheet || sheet.rowCount < 2) throw new BadRequestException('File chưa có dữ liệu sinh viên.');
     const headers: Record<string, number> = {};
     sheet.getRow(1).eachCell((cell, col) => { const value = String(cell.value ?? '').trim(); const field = Object.entries(FIELD_LABELS).find(([, label]) => label.toLowerCase() === value.toLowerCase())?.[0]; if (field) headers[field] = col; });

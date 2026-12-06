@@ -27,3 +27,10 @@ Lệnh tạo admin dành cho lần khởi tạo. BCS có thể đăng ký trên 
 ## Kiểm thử API
 
 Chạy `npm test --workspace backend` với MongoDB thử nghiệm đang hoạt động. Có thể đặt `TEST_MONGODB_URI` (mặc định `mongodb://127.0.0.1:27017`). Bài kiểm thử tạo database tên ngẫu nhiên rồi dọn database đó khi kết thúc.
+
+### Xác minh email và khôi phục mật khẩu
+
+Cấu hình `SMTP_URL`, `MAIL_FROM` và `MAIL_WEB_ORIGIN` theo `.env.example`.
+Chạy dev đọc `.env.dev`, còn production đọc `.env`. `MAIL_WEB_ORIGIN` là địa chỉ frontend FoxClass dùng trong liên kết gửi qua mail. Với OxMail, dùng URL SMTP cùng tài khoản gửi thư đã cấu hình.
+
+FoxClass gửi mã 6 chữ số và liên kết khi đăng ký, đổi email hoặc chọn **Quên mật khẩu?**. Mã và liên kết có hiệu lực 30 phút. Gửi lại sau ít nhất 60 giây. Tài khoản cũ và mới chưa xác minh vẫn có thể đăng nhập và quản lý lớp. Vào **Tài khoản** để xác minh trước khi sửa thông tin hoặc đổi mật khẩu. Email đăng nhập chỉ đổi sau khi xác minh email mới. Đổi email hay đổi hoặc đặt lại mật khẩu sẽ kết thúc các phiên đăng nhập trước đó.

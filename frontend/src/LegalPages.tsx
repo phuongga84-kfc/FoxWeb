@@ -1,3 +1,4 @@
+import foxLogo from './assets/fox-logo.png';
 import { Link } from "react-router-dom";
 
 type LegalPageKind = "terms" | "privacy";
@@ -19,16 +20,16 @@ export default function LegalPage({
           <Link
             className="legal-brand"
             to={isSignedIn ? "/" : "/login"}
-            aria-label="FoxLabs — về trang chủ"
+            aria-label="FoxClass — về trang chủ"
           >
             <img
               className="brand-mark"
-              src="/foxlabs.webp"
+              src={foxLogo}
               alt=""
               width="40"
               height="40"
             />
-            FoxLabs
+            FoxClass
           </Link>
           <nav aria-label="Tài liệu pháp lý">
             <Link className={isTerms ? "active" : ""} to="/terms">
@@ -41,14 +42,14 @@ export default function LegalPage({
         </header>
 
         <div className="legal-content">
-          <div className="eyebrow">FOXLABS · STUDENT SPACE</div>
+          <div className="eyebrow">FoxClass · STUDENT SPACE</div>
           <h1>{title}</h1>
           <p className="legal-updated">Ngày hiệu lực: 02/12/2026</p>
 
           {isTerms ? (
             <>
               <p>
-                Điều khoản này áp dụng khi bạn truy cập hoặc sử dụng FoxLabs
+                Điều khoản này áp dụng khi bạn truy cập hoặc sử dụng FoxClass
                 Student Space, dịch vụ hỗ trợ Ban cán sự quản lý lớp học, danh
                 sách sinh viên và thông tin quỹ lớp. Khi tạo tài khoản, bạn cần
                 xác nhận đã đọc và đồng ý với Điều Khoản Dịch Vụ và Chính Sách
@@ -65,7 +66,7 @@ export default function LegalPage({
 
               <h2>2. Sử dụng dịch vụ</h2>
               <p>
-                Bạn chỉ được sử dụng FoxLabs cho mục đích quản lý lớp học hợp
+                Bạn chỉ được sử dụng FoxClass cho mục đích quản lý lớp học hợp
                 pháp. Không được truy cập trái phép vào tài khoản hoặc dữ liệu
                 của người khác, phá hoại dịch vụ, hoặc sử dụng dịch vụ theo cách
                 vi phạm pháp luật hay quyền của người khác.
@@ -101,7 +102,7 @@ export default function LegalPage({
           ) : (
             <>
               <p>
-                Chính sách này giải thích cách FoxLabs thu thập, sử dụng và bảo
+                Chính sách này giải thích cách FoxClass thu thập, sử dụng và bảo
                 vệ thông tin khi bạn dùng dịch vụ quản lý lớp học tại Việt Nam.
                 Đơn vị vận hành: Nguyễn Phạm Quang Phương.
               </p>
@@ -191,7 +192,7 @@ export default function LegalPage({
         </div>
 
         <footer className="legal-footer">
-          <span>© 2026 FoxLabs</span>
+          <span>© 2026 FoxClass</span>
           <div>
             {isSignedIn ? (
               <Link to="/">Quay lại ứng dụng</Link>

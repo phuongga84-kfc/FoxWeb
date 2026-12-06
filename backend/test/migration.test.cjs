@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
+const nodemailer = require('nodemailer');
 const { Workbook } = require('exceljs');
 const { createApp } = require('../dist/app');
 
@@ -26,12 +27,21 @@ test('Phiên đăng nhập, quyền lớp, Excel và giao dịch đóng quỹ', 
     return data;
   }
 
+  const outbox = [];
+  process.env.SMTP_URL = 'smtps://fake:fake@localhost:465';
+  process.env.MAIL_FROM = 'FoxClass <test@example.test>';
+  t.mock.method(nodemailer, 'createTransport', () => ({ sendMail: async message => { outbox.push(message); } }));
+  const mailProof = message => ({
+    email: message.to,
+    token: new URL(message.text.match(/https?:\/\/\S+/)[0]).hash.slice(1),
+    code: message.text.match(/Mã xác thực: ([0-9]{6})/)[1],
+  });
   const password = 'local-testing-123';
   for (const username of ['alpha', 'bravo']) {
     await call('/auth/register', { method: 'POST', body: { username, fullName: username, email: username + '@example.test', password } });
   }
   const login = async name => (await call('/auth/login', { method: 'POST', body: { login: name, password } })).accessToken;
-  const token = await login('alpha');
+  let token = await login('alpha');
   const outsider = await login('bravo');
   await call('/classes', { status: 401 });
   await call('/admin/accounts/bcs', { token, status: 403 });
@@ -81,6 +91,20 @@ test('Phiên đăng nhập, quyền lớp, Excel và giao dịch đóng quỹ', 
   await call(fundPath + '/transactions/history?page=abc', { token, status: 400 });
   await call('/classes/' + room._id + '/invitations', { method: 'POST', token, body: { identifier: 'bravo' } });
   assert.equal((await call(roster, { token: outsider })).length, 2);
+  const originalEmail = 'alpha@example.test';
+  const profileBody = { fullName: 'BCS lớp A', email: originalEmail, currentPassword: password };
+  await call('/auth/me', { method:'PATCH', token, body:profileBody, status:403 });
+  await call('/auth/password', { method:'PATCH', token, body:{currentPassword:password,newPassword:password+'2',confirmPassword:password+'2'}, status:403 });
+  const first = mailProof(outbox.find(message => message.to === originalEmail));
+  const wrongCode = first.code === '000000' ? '000001' : '000000';
+  for (let i=0;i<5;i++) await call('/auth/verify-email',{method:'POST',body:{email:originalEmail,code:wrongCode,purpose:'verify'},status:400});
+  await call('/auth/verify-email',{method:'POST',body:{email:originalEmail,code:first.code,purpose:'verify'},status:400});
+  await mongoose.connection.db.collection('users').updateOne({email:originalEmail},{$set:{'emailConfirmation.sentAt':new Date(0)}});
+  await call('/auth/resend-verification',{method:'POST',token});
+  await call('/auth/verify-email',{method:'POST',body:{token:first.token,purpose:'verify'},status:400});
+  const resend = mailProof(outbox.at(-1));
+  await call('/auth/verify-email',{method:'POST',body:{email:originalEmail,code:resend.code,purpose:'verify'}});
+  await call('/auth/verify-email',{method:'POST',body:{token:resend.token,purpose:'verify'},status:400});
   const profile = await call('/auth/me', { method: 'PATCH', token, body: {
     fullName: 'BCS lớp A', email: 'alpha@example.test', currentPassword: password,
   } });
@@ -89,6 +113,29 @@ test('Phiên đăng nhập, quyền lớp, Excel và giao dịch đóng quỹ', 
     currentPassword: password, newPassword: password + '2', confirmPassword: password + '2',
   } });
   await call('/auth/login', { method: 'POST', body: { login: 'alpha', password }, status: 401 });
+  await call('/auth/me',{token,status:401});
+  let replacementPassword = password+'2';
+  async function signIn() {
+    token=(await call('/auth/login',{method:'POST',body:{login:'alpha',password:replacementPassword}})).accessToken;
+  }
+  await signIn();
+  const newEmail='alpha-changed@example.test';
+  assert.equal((await call('/auth/me',{method:'PATCH',token,body:{...profileBody,email:newEmail,currentPassword:replacementPassword}})).email,originalEmail);
+  const changed=mailProof(outbox.at(-1));
+  await call('/auth/verify-email',{method:'POST',body:{token:changed.token,purpose:'change'}});
+  await call('/auth/me',{token,status:401});
+  await signIn();
+  assert.equal((await call('/auth/me',{token})).email,newEmail);
+  const before=outbox.length;
+  const recovered=await call('/auth/forgot-password',{method:'POST',body:{email:newEmail}});
+  assert.deepEqual(await call('/auth/forgot-password',{method:'POST',body:{email:'unknown@example.test'}}),recovered);
+  for(let i=0;i<40&&outbox.length===before;i++)await new Promise(resolve=>setTimeout(resolve,25));
+  const recovery=mailProof(outbox.at(-1));
+  replacementPassword=password+'3';
+  await call('/auth/reset-password',{method:'POST',body:{email:newEmail,code:recovery.code,newPassword:replacementPassword,confirmPassword:replacementPassword}});
+  await call('/auth/reset-password',{method:'POST',body:{token:recovery.token,newPassword:replacementPassword,confirmPassword:replacementPassword},status:400});
+  await call('/auth/me',{token,status:401});
+  await signIn();
   await mongoose.connection.db.collection('users').updateOne({ username: 'alpha' }, { $set: { role: 'ADMIN' } });
   const accounts = await call('/admin/accounts/bcs', { token });
   const bravo = accounts.find(user => user.username === 'bravo');
