@@ -127,7 +127,6 @@ html[data-theme="dark"] {
   --fox-border: #413c39;
 }
 img.brand-mark { display: block; object-fit: contain; flex: none; transform: none; background: transparent; border-radius: 0; }
-.legal-brand { display: inline-flex; align-items: center; gap: 9px; }
 .app-shell .sidebar { box-shadow: inset 0 -1px #9456327a; }
 .app-shell .sidebar .side-link.active { box-shadow: inset 0 -2px #ef945e; }
 .auth-screen .auth-side {
