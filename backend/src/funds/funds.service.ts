@@ -7,11 +7,12 @@ import { Fund, FundDocument } from '../schemas/fund.schema';
 import { FundTransaction, FundTransactionDocument, TransactionChange, TransactionSnapshot } from '../schemas/fund-transaction.schema';
 import { FundRound, FundRoundDocument } from '../schemas/fund-round.schema';
 import { FundPayment, FundPaymentDocument } from '../schemas/fund-payment.schema';
-import { UpdateTransactionDto } from './funds.dto';
+import { CreateRoundDto, UpdateTransactionDto } from './funds.dto';
 
 type Actor = { sub: string; username: string; fullName?: string; role: string };
 type TransactionQuery = { from?: string; to?: string; sortBy?: string; direction?: string };
 const activeTransaction = { deletedAt: { $exists: false } };
+const activePayment = { removedAt: { $exists: false } };
 const historyPageSize = 20;
 
 export class FundsService {
@@ -216,7 +217,7 @@ export class FundsService {
     const fund = await this.assertFund(fundId, user);
     const rounds = await this.rounds.find({ fundId: fund._id }).sort({ createdAt: -1 }).lean();
     const roundIds = rounds.map(round => round._id);
-    const paymentRows = await this.payments.find({ roundId: { $in: roundIds } }).sort({ studentCode: 1 }).lean();
+    const paymentRows = await this.payments.find({ roundId: { $in: roundIds }, ...activePayment }).sort({ studentCode: 1 }).lean();
     const grouped = new Map<string, any[]>();
     for (const payment of paymentRows) {
       const key = String(payment.roundId);
@@ -230,12 +231,18 @@ export class FundsService {
     });
   }
 
-  async createRound(fundId: string, dto: { name: string; amount: number }, user: Actor) {
+  async createRound(fundId: string, dto: CreateRoundDto, user: Actor) {
     const fund = await this.assertFund(fundId, user);
-    const students = await this.students.find({ classId: fund.classId }).select('_id studentCode fullName').sort({ studentCode: 1 }).lean();
-    const round = await this.rounds.create({ fundId: fund._id, classId: fund.classId, name: dto.name.trim(), amount: dto.amount, createdBy: new Types.ObjectId(user.sub) });
-    if (students.length) {
-      await this.payments.insertMany(students.map(student => ({
+    const students = await this.students.find({
+      classId: fund.classId,
+      ...(dto.studentIds ? { _id: { $in: dto.studentIds } } : {}),
+    }).select('_id studentCode fullName').sort({ studentCode: 1 }).lean();
+    if (dto.studentIds && students.length !== dto.studentIds.length) {
+      throw new BadRequestException('Danh sách đã chọn có sinh viên không còn thuộc lớp. Hãy tải lại danh sách.');
+    }
+    const round = new this.rounds({ fundId: fund._id, classId: fund.classId, name: dto.name.trim(), amount: dto.amount, createdBy: new Types.ObjectId(user.sub) });
+    try {
+      const payments = await this.payments.insertMany(students.map(student => ({
         fundId: fund._id,
         roundId: round._id,
         classId: fund.classId,
@@ -245,17 +252,44 @@ export class FundsService {
         amount: dto.amount,
         paid: false,
       })));
+      await round.save();
+      return { ...round.toObject(), payments, paidCount: 0, paymentCount: payments.length };
+    } catch (error) {
+      await this.payments.deleteMany({ roundId: round._id });
+      throw error;
     }
-    return { ...round.toObject(), payments: students.map(student => ({ studentId: String(student._id), studentCode: student.studentCode, studentName: student.fullName, amount: dto.amount, paid: false })), paidCount: 0, paymentCount: students.length };
+  }
+
+  private async assertRound(fund: FundDocument, roundId: string) {
+    const round = Types.ObjectId.isValid(roundId)
+      ? await this.rounds.findOne({ _id: roundId, fundId: fund._id })
+      : null;
+    if (!round) throw new NotFoundException('Không tìm thấy đợt đóng quỹ.');
+    return round;
+  }
+
+  async removeRoundPayments(fundId: string, roundId: string, paymentIds: string[], user: Actor) {
+    const fund = await this.assertFund(fundId, user);
+    const round = await this.assertRound(fund, roundId);
+    const selected = {
+      _id: { $in: paymentIds },
+      roundId: round._id,
+      // Older payment rows can belong to a round without storing the fund ID.
+      $or: [{ fundId: fund._id }, { fundId: null }],
+    };
+    if (await this.payments.countDocuments(selected) !== paymentIds.length) {
+      throw new NotFoundException('Có sinh viên không thuộc đợt đóng quỹ này.');
+    }
+    await this.payments.updateMany({ ...selected, ...activePayment }, { $set: { removedAt: new Date() } });
+    return { message: 'Đã xóa sinh viên khỏi đợt đóng quỹ.' };
   }
 
   async setPayment(fundId: string, roundId: string, paymentId: string, paid: boolean, user: Actor) {
     const fund = await this.assertFund(fundId, user);
-    if (!Types.ObjectId.isValid(roundId) || !Types.ObjectId.isValid(paymentId)) throw new NotFoundException('Không tìm thấy trạng thái đóng quỹ.');
-    const round = await this.rounds.findOne({ _id: new Types.ObjectId(roundId), fundId: fund._id });
-    if (!round) throw new NotFoundException('Không tìm thấy đợt đóng quỹ.');
+    if (!Types.ObjectId.isValid(paymentId)) throw new NotFoundException('Không tìm thấy trạng thái đóng quỹ.');
+    const round = await this.assertRound(fund, roundId);
     const payment = await this.payments.findById(new Types.ObjectId(paymentId));
-    if (!payment || String(payment.roundId) !== String(round._id) || (payment.fundId && String(payment.fundId) !== String(fund._id))) {
+    if (!payment || payment.removedAt || String(payment.roundId) !== String(round._id) || (payment.fundId && String(payment.fundId) !== String(fund._id))) {
       throw new NotFoundException('Không tìm thấy trạng thái đóng quỹ.');
     }
     const sourcePaymentId = payment._id as Types.ObjectId;
@@ -311,7 +345,7 @@ export class FundsService {
     ]);
     const total = (type: string) => Number(transactions.find(row => row._id === type)?.total || 0);
     const roundTotals = await this.payments.aggregate([
-      { $match: { fundId: fund._id } },
+      { $match: { fundId: fund._id, ...activePayment } },
       { $group: { _id: null, expected: { $sum: '$amount' }, paid: { $sum: { $cond: ['$paid', '$amount', 0] } }, paidCount: { $sum: { $cond: ['$paid', 1, 0] } }, peopleCount: { $sum: 1 } } },
     ]);
     const round = roundTotals[0] || { expected: 0, paid: 0, paidCount: 0, peopleCount: 0 };

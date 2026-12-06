@@ -3,3 +3,31 @@ html{scroll-behavior:smooth;background:#080c12}body{margin:0}.fox-site{--mint:#9
 @media(max-width:660px){.site-header>.shell{min-height:64px}.mainnav{display:none}.portal{padding:8px 12px}.hero-inner{grid-template-columns:1fr;padding:42px 0 12px}.hero h1{font-size:clamp(54px,12vw,76px);margin:18px 0 12px}.hero-copy>p{font-size:16px}.actions{margin-top:22px}.orbital{width:min(100%,400px);justify-self:center}.products{padding:42px 0}.section-title{margin-bottom:22px}.bento{grid-template-columns:1fr}.product-card{padding:23px}.brand{font-size:23px}.hero .primary,.hero .secondary{font-size:13px;padding:12px 14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.fox-site *,.fox-site *::before,.fox-site *::after{animation:none!important;transition:none!important}}
 @media(max-width:660px){.fox-site .mainnav{display:none}.hero-inner,.bento{grid-template-columns:minmax(0,1fr)}.sample-bar,.channel{flex-wrap:wrap}}
+
+.product-card.exam {
+  --tone: #a4c8ff;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  background: radial-gradient(ellipse at top right, #284c803d, transparent 65%), #141e2d;
+}
+.exam p { max-width: 62ch; color: var(--muted); font-size: 15px; line-height: 1.7; }
+.exam .text-link { margin-top: 16px; }
+@media (max-width: 640px) {
+  .product-card.exam { align-items: flex-start; flex-direction: column; gap: 14px; }
+}
+
+.exam > div { flex: 1; min-width: 0; }
+.exam-example { width: 100%; }
+.exam-example legend { font-weight: 650; }
+.exam-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.exam-options label {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 7px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px;
+  cursor: pointer; color: #e0ebfb; background: #192639;
+}
+.exam-options input { accent-color: var(--tone); }
+.exam-options label:has(:checked) { border-color: var(--tone); background: #243e61; }
+.exam-options label:focus-within { outline: 2px solid var(--tone); outline-offset: 2px; }

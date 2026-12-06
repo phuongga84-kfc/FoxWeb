@@ -1465,10 +1465,86 @@ td:nth-child(2) {
 .fund-section-toolbar {
   align-items: center;
 }
-.fund-section-toolbar > div {
+.fund-section-toolbar > div:first-child {
   display: grid;
   gap: 4px;
   font-size: 12px;
+}
+.round-toolbar-actions,
+.round-removal-actions,
+.round-student-picker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.round-toolbar-actions {
+  justify-content: flex-end;
+}
+.round-student-fieldset {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.round-student-fieldset > legend {
+  padding: 0;
+  font-weight: 700;
+}
+.round-student-picker-head {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.round-student-list {
+  max-height: 230px;
+  overflow-y: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+}
+.round-student-list li + li {
+  border-top: 1px solid var(--line);
+}
+.round-student-list label,
+.round-student-review {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.round-student-list label {
+  cursor: pointer;
+}
+.round-student-list input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+.round-student-list input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.round-student-list small {
+  margin-left: auto;
+}
+.round-removal-name {
+  margin-bottom: 12px;
+}
+.round-removal-note {
+  margin-top: 12px;
+}
+.button.round-remove-confirm {
+  background: #9d3c35;
+  color: #fff;
+}
+.button.round-remove-confirm:hover:not(:disabled) {
+  background: #812e28;
 }
 .fund-section-toolbar small {
   font-size: 10px;
@@ -1719,9 +1795,6 @@ td:nth-child(2) {
   }
   .fund-section-toolbar {
     align-items: start;
-  }
-  .fund-section-toolbar > div {
-    max-width: 50%;
   }
 }
 .auth-error {

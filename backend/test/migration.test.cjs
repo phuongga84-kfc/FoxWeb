@@ -89,6 +89,59 @@ test('Phiên đăng nhập, quyền lớp, Excel và giao dịch đóng quỹ', 
   const history = await call(fundPath + '/transactions/history?page=1', { token });
   assert.ok(history.items.some(change => change.action === 'PAYMENT_REOPEN'));
   await call(fundPath + '/transactions/history?page=abc', { token, status: 400 });
+  await t.test('Chọn sinh viên khi tạo đợt và xóa hàng loạt khỏi đợt', async () => {
+    const testFund = await call('/classes/' + room._id + '/funds', {
+      method: 'POST', token, body: { name: 'Quỹ thử chọn sinh viên' },
+    });
+    const testFundPath = '/funds/' + testFund._id;
+    const students = await call(roster, { token });
+    const ids = students.map(student => student._id);
+    const foreign = await call('/classes/' + other._id + '/students', {
+      method: 'POST', token: outsider, body: { studentCode: 'SV99', fullName: 'Châu', dateOfBirth: '2005-01-02' },
+    });
+    const roundsPath = testFundPath + '/rounds';
+    const create = (studentIds, status = 201) => call(roundsPath, {
+      method: 'POST', token, body: { name: 'Đợt chọn sinh viên', amount: 1000, studentIds }, status,
+    });
+    for (const invalidIds of [[], [ids[0], ids[0].toUpperCase()], [ids[0], foreign._id], ['invalid'], null]) {
+      await create(invalidIds, 400);
+    }
+    assert.equal((await call(roundsPath, { token })).length, 0);
+    const single = await create([ids[1]]);
+    assert.deepEqual(single.payments.map(row => row.studentId), [ids[1]]);
+    const selected = await create(ids);
+    assert.deepEqual(selected.payments.map(row => row.studentId).sort(), [...ids].sort());
+    const selectedPath = roundsPath + '/' + selected._id + '/payments/';
+    const selectedPaymentIds = selected.payments.map(row => row._id);
+    const remove = (paymentIds, status = 201, auth = token) => call(selectedPath + 'remove', {
+      method: 'POST', token: auth, body: { paymentIds }, status,
+    });
+    await call(selectedPath + selectedPaymentIds[0], { method: 'POST', token, body: { paid: true } });
+    await remove(selectedPaymentIds, 403, outsider);
+    await remove([selectedPaymentIds[0], single.payments[0]._id], 404);
+    assert.equal((await call(roundsPath, { token })).find(item => item._id === selected._id).paymentCount, 2);
+    const before = await call(testFundPath + '/dashboard', { token });
+    const ledgerBefore = await call(testFundPath + '/transactions', { token });
+    await remove(selectedPaymentIds);
+    await remove(selectedPaymentIds);
+    await call(selectedPath + selectedPaymentIds[0], { method: 'POST', token, body: { paid: false }, status: 404 });
+    const rounds = await call(roundsPath, { token });
+    const removed = rounds.find(item => item._id === selected._id);
+    assert.deepEqual(removed.payments, []);
+    assert.equal(removed.paymentCount, 0);
+    assert.equal(removed.paidCount, 0);
+    assert.equal(rounds.find(item => item._id === single._id).paymentCount, 1);
+    assert.equal((await call(roster, { token })).length, students.length);
+    const after = await call(testFundPath + '/dashboard', { token });
+    assert.equal(after.balance, before.balance);
+    assert.equal(after.peopleCount, before.peopleCount - 2);
+    assert.equal(after.paidCount, before.paidCount - 1);
+    assert.equal(after.expectedContributions, before.expectedContributions - 2000);
+    assert.deepEqual(await call(testFundPath + '/transactions', { token }), ledgerBefore);
+    const workbook = new Workbook();
+    await workbook.xlsx.load(await call(testFundPath + '/export', { token }));
+    assert.equal(workbook.getWorksheet('Đợt đóng quỹ').rowCount, 2);
+  });
   await call('/classes/' + room._id + '/invitations', { method: 'POST', token, body: { identifier: 'bravo' } });
   assert.equal((await call(roster, { token: outsider })).length, 2);
   const originalEmail = 'alpha@example.test';

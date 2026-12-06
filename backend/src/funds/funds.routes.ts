@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { endpoint, validateBody } from '../http/middleware';
 import { funds } from '../services';
-import { CreateFundDto, CreateRoundDto, CreateTransactionDto, DeleteTransactionDto, UpdatePaymentDto, UpdateTransactionDto } from './funds.dto';
+import { CreateFundDto, CreateRoundDto, CreateTransactionDto, DeleteTransactionDto, RemoveRoundPaymentsDto, UpdatePaymentDto, UpdateTransactionDto } from './funds.dto';
 import { BadRequestException } from '../http/errors';
 
 export const fundsRouter = Router();
@@ -79,6 +79,12 @@ fundsRouter.post('/funds/:fundId/rounds', validateBody(CreateRoundDto), endpoint
   const body = req.body;
   const user = res.locals.user;
   return funds.createRound(fundId, body, user);
+}));
+
+fundsRouter.post('/funds/:fundId/rounds/:roundId/payments/remove', validateBody(RemoveRoundPaymentsDto), endpoint(async (req, res) => {
+  const fundId = req.params.fundId as string;
+  const roundId = req.params.roundId as string;
+  return funds.removeRoundPayments(fundId, roundId, req.body.paymentIds, res.locals.user);
 }));
 
 fundsRouter.post('/funds/:fundId/rounds/:roundId/payments/:paymentId', validateBody(UpdatePaymentDto), endpoint(async (req, res) => {

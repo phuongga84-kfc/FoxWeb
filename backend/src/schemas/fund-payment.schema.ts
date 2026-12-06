@@ -12,6 +12,7 @@ export interface FundPayment {
   amount: number;
   paid: boolean;
   paidAt?: Date;
+  removedAt?: Date;
 }
 export const FundPaymentSchema = new Schema<FundPayment>({
   fundId: { type: Schema.Types.ObjectId, ref: 'Fund', required: true, index: true },
@@ -23,5 +24,6 @@ export const FundPaymentSchema = new Schema<FundPayment>({
   amount: { type: Number, required: true, min: 0.01 },
   paid: { type: Boolean, required: true, default: false, index: true },
   paidAt: { type: Date },
+  removedAt: { type: Date },
 }, { timestamps: true, collection: 'fund_payments' });
 FundPaymentSchema.index({ roundId: 1, studentId: 1 }, { unique: true });

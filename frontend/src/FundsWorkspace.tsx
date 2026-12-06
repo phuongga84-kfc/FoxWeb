@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ChevronDown,
@@ -23,6 +23,7 @@ import {
   FundTransaction,
   FundTransactionHistory,
   FundTransactionSnapshot,
+  Student,
 } from "./types";
 
 type Props = {
@@ -34,6 +35,7 @@ type Props = {
   onNotice: (message: string) => void;
 };
 type Tab = "transactions" | "rounds" | "dashboard" | "history";
+type RoundStudent = { id: string; name: string; code: string };
 
 export default function FundsWorkspace({
   classes,
@@ -53,6 +55,7 @@ export default function FundsWorkspace({
     null,
   );
   const [editing, setEditing] = useState<FundTransaction | null>(null);
+  const [roundToRemoveFrom, setRoundToRemoveFrom] = useState<FundRound | null>(null);
   const [ledgerRefresh, setLedgerRefresh] = useState(0);
   const [activeRoundId, setActiveRoundId] = useState("");
   const [from, setFrom] = useState("");
@@ -76,6 +79,7 @@ export default function FundsWorkspace({
     setRounds([]);
     setDashboard(null);
     setActiveRoundId("");
+    setRoundToRemoveFrom(null);
     onSelectClass(classId);
   }
   function selectFund(id: string) {
@@ -85,6 +89,7 @@ export default function FundsWorkspace({
     setRounds([]);
     setDashboard(null);
     setActiveRoundId("");
+    setRoundToRemoveFrom(null);
   }
 
   useEffect(() => {
@@ -259,19 +264,38 @@ export default function FundsWorkspace({
       setPendingAction("");
     }
   }
-  async function saveRound(data: Record<string, FormDataEntryValue>) {
+  async function saveRound(data: Record<string, FormDataEntryValue>, studentIds: string[]) {
     if (!currentFund) return;
-    try {
-      await api(`/funds/${currentFund._id}/rounds`, token, {
-        method: "POST",
-        body: JSON.stringify({ ...data, amount: Number(data.amount) }),
-      });
-      setModal(null);
-      setLedgerRefresh((value) => value + 1);
-      onNotice("Đã tạo đợt đóng quỹ.");
-    } catch (error) {
-      onError(error);
-    }
+    const round = await api<FundRound>(`/funds/${currentFund._id}/rounds`, token, {
+      method: "POST",
+      body: JSON.stringify({ ...data, amount: Number(data.amount), studentIds }),
+    });
+    setRounds((items) => [round, ...items]);
+    setActiveRoundId(round._id);
+    setModal(null);
+    setLedgerRefresh((value) => value + 1);
+    onNotice("Đã tạo đợt đóng quỹ.");
+  }
+  async function removeRoundStudents(roundId: string, paymentIds: string[]) {
+    if (!currentFund) return;
+    await api(`/funds/${currentFund._id}/rounds/${roundId}/payments/remove`, token, {
+      method: "POST",
+      body: JSON.stringify({ paymentIds }),
+    });
+    const removed = new Set(paymentIds);
+    setRounds((items) => items.map((round) => {
+      if (round._id !== roundId) return round;
+      const payments = round.payments.filter((payment) => !removed.has(payment._id));
+      return {
+        ...round,
+        payments,
+        paymentCount: payments.length,
+        paidCount: payments.filter((payment) => payment.paid).length,
+      };
+    }));
+    setRoundToRemoveFrom(null);
+    setLedgerRefresh((value) => value + 1);
+    onNotice(`Đã xóa ${paymentIds.length} sinh viên khỏi đợt đóng quỹ.`);
   }
   async function setPaid(paymentId: string, paid: boolean) {
     if (!currentFund || !activeRound || pendingAction) return;
@@ -607,12 +631,21 @@ export default function FundsWorkspace({
                     <b>Các đợt đóng quỹ</b>
                     <small>{rounds.length} đợt</small>
                   </div>
-                  <button
-                    className="button primary"
-                    onClick={() => setModal("round")}
-                  >
-                    <Plus size={15} /> Tạo đợt
-                  </button>
+                  <div className="round-toolbar-actions">
+                    <button
+                      className="button outline"
+                      disabled={!activeRound?.payments.length || loading || Boolean(pendingAction)}
+                      onClick={() => setRoundToRemoveFrom(activeRound)}
+                    >
+                      <Trash2 size={15} /> Xóa sinh viên khỏi đợt
+                    </button>
+                    <button
+                      className="button primary"
+                      onClick={() => setModal("round")}
+                    >
+                      <Plus size={15} /> Tạo đợt
+                    </button>
+                  </div>
                 </div>
                 {rounds.length ? (
                   <>
@@ -711,7 +744,7 @@ export default function FundsWorkspace({
                           </table>
                           {!activeRound.payments.length && (
                             <div className="fund-empty">
-                              Lớp chưa có sinh viên tại thời điểm tạo đợt.
+                              Đợt này chưa có sinh viên.
                             </div>
                           )}
                         </div>
@@ -790,7 +823,10 @@ export default function FundsWorkspace({
       </section>
       {modal && (
         <FundDialog
+          key={`${modal}:${selectedClassId}`}
           kind={modal}
+          rosterClassId={modal === "round" ? currentFund?.classId : undefined}
+          token={token}
           transaction={modal === "transaction" ? editing : null}
           onClose={() => setModal(null)}
           onSubmit={
@@ -802,23 +838,54 @@ export default function FundsWorkspace({
           }
         />
       )}
+      {roundToRemoveFrom && currentFund && (
+        <RemoveRoundStudentsDialog
+          round={roundToRemoveFrom}
+          onClose={() => setRoundToRemoveFrom(null)}
+          onConfirm={(paymentIds) => removeRoundStudents(roundToRemoveFrom._id, paymentIds)}
+        />
+      )}
     </section>
   );
 }
 
 function FundDialog({
   kind,
+  rosterClassId,
+  token,
   transaction,
   onClose,
   onSubmit,
 }: {
   kind: "fund" | "round" | "transaction";
+  rosterClassId?: string;
+  token: string;
   transaction: FundTransaction | null;
   onClose: () => void;
-  onSubmit: (data: Record<string, FormDataEntryValue>) => Promise<void>;
+  onSubmit: (data: Record<string, FormDataEntryValue>, studentIds: string[]) => Promise<void>;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [roster, setRoster] = useState<RoundStudent[] | null>(null);
+  const [rosterError, setRosterError] = useState(false);
+  const [rosterRequest, setRosterRequest] = useState(0);
+  const [selected, setSelected] = useState<string[]>([]);
+  useEffect(() => {
+    if (!rosterClassId) return;
+    let alive = true;
+    api<Student[]>(`/classes/${rosterClassId}/students`, token)
+      .then((students) => {
+        if (alive) setRoster(students.map((student) => ({
+          id: student._id,
+          name: student.fullName,
+          code: student.studentCode,
+        })));
+      })
+      .catch(() => {
+        if (alive) setRosterError(true);
+      });
+    return () => { alive = false; };
+  }, [rosterClassId, token, rosterRequest]);
   const titles = {
     fund: "Tạo quỹ mới",
     round: "Tạo đợt đóng quỹ",
@@ -826,16 +893,16 @@ function FundDialog({
   };
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || (kind === "round" && !selected.length)) return;
     setLoading(true);
     setError("");
     try {
-      await onSubmit(Object.fromEntries(new FormData(event.currentTarget)));
+      await onSubmit(Object.fromEntries(new FormData(event.currentTarget)), selected);
     } catch (failure) {
       setError(
         failure instanceof Error
           ? failure.message
-          : "Không lưu được giao dịch.",
+          : kind === "round" ? "Không tạo được đợt đóng quỹ." : "Không lưu được giao dịch.",
       );
     } finally {
       setLoading(false);
@@ -899,10 +966,24 @@ function FundDialog({
                   placeholder="50000"
                 />
               </label>
-              <p className="form-hint">
-                Danh sách áp dụng là sinh viên đang có trong lớp tại thời điểm
-                tạo đợt.
-              </p>
+              <fieldset className="round-student-fieldset">
+                <legend>Chọn sinh viên cần thêm vào đợt</legend>
+                {rosterError ? (
+                  <div className="retry-state" role="alert">
+                    Không tải được danh sách sinh viên.
+                    <button className="button outline" type="button" onClick={() => {
+                      setRosterError(false);
+                      setRosterRequest((value) => value + 1);
+                    }}>Thử lại</button>
+                  </div>
+                ) : !roster ? (
+                  <LoadingState label="Đang tải danh sách sinh viên…" />
+                ) : roster.length ? (
+                  <RoundStudentPicker students={roster} selected={selected} onSelect={setSelected} disabled={loading} />
+                ) : (
+                  <p>Lớp này chưa có sinh viên.</p>
+                )}
+              </fieldset>
             </>
           )}
           {kind === "transaction" && (
@@ -965,7 +1046,7 @@ function FundDialog({
             </p>
           )}
           <div className="dialog-actions">
-            <button className="button primary" type="submit" disabled={loading}>
+            <button className="button primary" type="submit" disabled={loading || (kind === "round" && !selected.length)}>
               {loading && <span className="loading-spinner" />}
               {loading
                 ? kind === "fund"
@@ -991,6 +1072,179 @@ const historyLabels = {
   DELETE: "Xóa giao dịch",
   PAYMENT_REOPEN: "Chuyển về chưa đóng",
 };
+
+function RoundStudentPicker({
+  students,
+  selected,
+  onSelect,
+  disabled = false,
+  allowSelectAll = true,
+}: {
+  students: RoundStudent[];
+  selected: string[];
+  onSelect: (ids: string[]) => void;
+  disabled?: boolean;
+  allowSelectAll?: boolean;
+}) {
+  const checked = new Set(selected);
+  const allSelected = selected.length === students.length;
+  return (
+    <>
+      <div className="round-student-picker-head">
+        <span aria-live="polite">Đã chọn {selected.length}/{students.length} sinh viên</span>
+        {allowSelectAll && (
+          <button
+            className="button outline"
+            type="button"
+            disabled={disabled}
+            onClick={() => onSelect(allSelected ? [] : students.map((student) => student.id))}
+          >
+            {allSelected ? "Bỏ chọn tất cả" : "Chọn tất cả"}
+          </button>
+        )}
+      </div>
+      <ul className="round-student-list">
+        {students.map((student) => (
+          <li key={student.id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={checked.has(student.id)}
+                disabled={disabled}
+                onChange={(event) => onSelect(event.target.checked
+                  ? [...selected, student.id]
+                  : selected.filter((id) => id !== student.id))}
+              />
+              <span>{student.name}</span>
+              <small>{student.code}</small>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function RemoveRoundStudentsDialog({
+  round,
+  onClose,
+  onConfirm,
+}: {
+  round: FundRound;
+  onClose: () => void;
+  onConfirm: (ids: string[]) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirming, setConfirming] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const title = useRef<HTMLHeadingElement>(null);
+  const checked = new Set(selected);
+  const selectedPayments = round.payments.filter((payment) => checked.has(payment._id));
+
+  useEffect(() => {
+    title.current?.focus();
+  }, [confirming]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading || !selectedPayments.length) return;
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      await onConfirm(selectedPayments.map((payment) => payment._id));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Không xóa được sinh viên khỏi đợt.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => !loading && event.target === event.currentTarget && onClose()}
+    >
+      <section
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="remove-round-students-title"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !loading) onClose();
+        }}
+      >
+        <header>
+          <h2 id="remove-round-students-title" ref={title} tabIndex={-1}>
+            {confirming ? "Xác nhận xóa sinh viên khỏi đợt" : "Xóa sinh viên khỏi đợt"}
+          </h2>
+          <button className="icon-button" onClick={onClose} aria-label="Đóng" disabled={loading}>
+            <X size={18} />
+          </button>
+        </header>
+        <form className="dialog-form" onSubmit={submit}>
+          <p className="round-removal-name">Đợt đóng quỹ <strong>{round.name}</strong></p>
+          {confirming ? (
+            <>
+              <p>Xóa {selectedPayments.length} sinh viên sau khỏi đợt?</p>
+              <ul className="round-student-list">
+                {selectedPayments.map((payment) => (
+                  <li key={payment._id} className="round-student-review">
+                    <span>{payment.studentName}</span>
+                    <small>{payment.studentCode}</small>
+                  </li>
+                ))}
+              </ul>
+              {selectedPayments.some((payment) => payment.paid) && (
+                <p className="round-removal-note">Các khoản đã thu vẫn được giữ trong sổ quỹ.</p>
+              )}
+            </>
+          ) : (
+            <fieldset className="round-student-fieldset">
+              <legend>Chọn sinh viên cần xóa</legend>
+              <RoundStudentPicker
+                students={round.payments.map((payment) => ({
+                  id: payment._id,
+                  name: payment.studentName,
+                  code: payment.studentCode,
+                }))}
+                selected={selected}
+                onSelect={setSelected}
+                allowSelectAll={false}
+              />
+            </fieldset>
+          )}
+          {error && <p className="transaction-form-error" role="alert">{error}</p>}
+          <div className="dialog-actions round-removal-actions">
+            <button
+              className="button outline"
+              type="button"
+              disabled={loading}
+              onClick={confirming ? () => {
+                setConfirming(false);
+                setError("");
+              } : onClose}
+            >
+              {confirming ? "Quay lại" : "Hủy"}
+            </button>
+            <button
+              className={`button ${confirming ? "round-remove-confirm" : "primary"}`}
+              type="submit"
+              disabled={loading || !selected.length}
+            >
+              {loading && <span className="loading-spinner" />}
+              {confirming ? loading ? "Đang xóa…" : "Xác nhận xóa" : "Tiếp tục"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
 
 function TransactionHistory({
   fundId,
